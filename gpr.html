@@ -212,7 +212,7 @@ let ST=blank();
  if(pick){ST=Object.assign(blank(),pick);ST.P=Object.assign(JSON.parse(JSON.stringify(D.params)),pick.P||{})}})();
 let P=ST.P, SC='max', GRP='pkg', ONLY=false;
 const TODAY=()=>ST.asof||REALTODAY;
-const COLL=new Set(); let collInit=false;
+const COLL=new Set(),SEEN=new Set(); let collInit=false;
 function chS(id){return ST.ch[id]||(ST.ch[id]={})}
 function tkS(k){return ST.tk[k]||(ST.tk[k]={})}
 function save(msg){ST.ts=Date.now();try{localStorage.setItem(LSK,JSON.stringify(ST));if(msg)flash('Сохранено '+new Date().toLocaleString('ru-RU'))}catch(e){flash('Браузер не дал сохранить: используйте «Скачать HTML»')}}
@@ -319,6 +319,13 @@ function drawMain(C){const {R,fx}=C;D.chains.forEach(c=>{c._links=R.filter(o=>o.
  // admin block
  h+=row('blk',nameCell('АДМИНИСТРАТИВНЫЙ БЛОК · пакеты МЛ Инвест – Неолит'),'','');
  const pkgs=[...new Set(D.chains.map(c=>c.pkg))];
+ // main contract (base dates without dependencies + forecast with package dependencies)
+ {const MC=f=>{const its=[];for(const k in D.tasks){const T=D.tasks[k];if(f&&T.fl!=f)continue;const tp=TP(k),o=fx[k];its.push({ds:tp.ds,de:tp.de,fs:o&&o.dl?o.fs:null,fe:o&&o.dl?o.fe:null,dl:o?o.dl:0})}return grpSummary(its)};
+  const gid='A:main',col=COLL.has(gid),s0=MC(0),sh=Math.max(0,diff(s0.fb,s0.b));
+  const mcBadge=s=>{const d=Math.max(0,diff(s.fb,s.b));return d?`<span class="badge ${d>=14?'b-crit':'b-warn'}">окончание +${d} дн</span>`:'<span class="badge b-ok">в базовом сроке</span>'};
+  const mcInner=s=>bar('sumplan',s.a,s.b,`Базовый срок по ГПР Неолит (без зависимостей): ${fmt(s.a)} – ${fmt(s.b)}`,'background:var(--org);opacity:.8;height:10px;top:7px')+(s.fb>s.b?bar('fc',s.a,s.fb,`Прогноз с учётом зависимостей от пакетов: до ${fmt(s.fb)}`,'top:4px;height:16px'):'')+`<div class="lbl" style="left:${xp(s.fb>s.b?s.fb:s.b)+PX+4}px">${fmts(s.fb>s.b?s.fb:s.b)}</div>`;
+  if(!ONLY||sh>0){h+=row('g1',nameCell('Основной договор Неолит · отделка зон «Клюшка» и «Актовый зал» (721,2 млн ₽)',col),mcBadge(s0),mcInner(s0),`Основной договор Неолит – МЛ Инвест\nБазовые сроки по ГПР Неолит (без зависимостей): ${fmt(s0.a)} – ${fmt(s0.b)}\nПрогноз с учётом зависимостей от пакетов: до ${fmt(s0.fb)}\nСрок завершения работ: ${fmt(P.DL)}`,gid);
+   if(!col)[1,2].forEach(f=>{const s=MC(f);h+=row('ch',nameCell(FLN(f)+' — базовый срок / прогноз'),mcBadge(s),mcInner(s),`${FLN(f)}\nБазовый срок: ${fmt(s.a)} – ${fmt(s.b)}\nПрогноз с зависимостями: ${fmt(s.fa)} – ${fmt(s.fb)}\nСрок завершения работ: ${fmt(P.DL)}`)})}}
  for(const pk of pkgs){const cs=D.chains.filter(c=>c.pkg==pk&&(!ONLY||c._mx>0));if(!cs.length)continue;const gid='A:'+pk,col=COLL.has(gid);
   let a=null,b=null;cs.forEach(c=>{const r=c._r[SC];for(const t in r.E){const s=iso(r.S[t]),e=iso(r.E[t]);a=!a||s<a?s:a;b=!b||e>b?e:b}});
   const mx=Math.max(...cs.map(c=>c._mx));
@@ -334,8 +341,9 @@ function drawMain(C){const {R,fx}=C;D.chains.forEach(c=>{c._links=R.filter(o=>o.
    if(d=='Слаботочные системы')return{id:pre+d,l:d+' — все системы в технологическом порядке',ch:SORD.map(s=>{const si=di.filter(i=>i.sys==s);return si.length?{id:pre+d+':'+s,l:SYSN[s],items:srt(si)}:null}).filter(Boolean)};
    return{id:pre+d,l:d,items:srt(di)}}).filter(Boolean);
  let tree=[];
- if(GRP=='pkg'){for(const pk of pkgs){const its=items.filter(i=>i.pkg==pk);if(its.length)tree.push({id:'P:'+pk,l:pk,items:srt(its)})}
-  [1,2].forEach(f=>{const its=items.filter(i=>!i.pkg&&i.fl==f);if(its.length)tree.push({id:'P:rest'+f,l:'Основной договор Неолит · без зависимостей от пакетов · '+FLN(f),ch:discNodes(its,'P:rest'+f+':')})})}
+ if(GRP=='pkg'){const tk=items.filter(i=>i.kind=='t');
+  tree.push({id:'P:main',l:'Основной договор Неолит · базовые сроки и прогноз с зависимостями от пакетов',ch:[1,2].map(f=>({id:'P:main:'+f,l:FLN(f),ch:discNodes(tk.filter(i=>i.fl==f),'P:main:'+f+':').map(n=>Object.assign(n,{dc:1}))}))});
+  for(const pk of pkgs){const its=items.filter(i=>i.pkg==pk);if(its.length)tree.push({id:'P:'+pk,l:pk,items:srt(its),dc:1})}}
  else if(GRP=='floor'){[1,2].forEach(f=>{tree.push({id:'F:'+f,l:FLN(f),ch:discNodes(items.filter(i=>i.fl==f),'F:'+f+':')})})}
  else if(GRP=='sec'){tree=discNodes(items,'S:').map(n=>n.ch?n:{id:n.id,l:n.l,ch:[1,2].map(f=>{const fi=n.items.filter(i=>i.fl==f);return fi.length?{id:n.id+':'+f,l:FLN(f),items:fi}:null}).filter(Boolean)})}
  else{for(let s=1;s<=10;s++){const si=items.filter(i=>i.st==s);tree.push({id:'T:'+s,l:'Этап '+s+'. '+STG[s]+(si.length?'':' — в ГПР Неолит строк нет'),items:srt(si),stg:s})}}
@@ -348,7 +356,7 @@ function drawMain(C){const {R,fx}=C;D.chains.forEach(c=>{c._links=R.filter(o=>o.
   const sv=SPV[T.k];if(sv){b+=`<span class="badge b-gp" title="СП 71.13330 п. 7.1.5">СП 71</span>`;tip+=`\nСП 71 п. 7.1.5: начинается ${fmt(sv.s)}, а скрытые инженерные сети ${T.fl} этажа заканчиваются ${fmt(sv.e)} (на ${sv.d} дн позже)`}
   if(TP(T.k).cor)tip+='\nДаты скорректированы на странице ввода';tip+='\nТехнологический этап: '+it.st+'. '+STG[it.st];
   return row(cls,sc+nameCell(`${T.fl} эт. · ${T.n} ${T.l}`),b,taskInner(o,T.k),tip)};
- const walk=(n,dep)=>{const all=flat(n);if(ONLY&&!all.some(i=>i.dl>0))return;const s=grpSummary(all);const col=COLL.has(n.id);
+ const walk=(n,dep)=>{if(n.dc&&!SEEN.has(n.id)){SEEN.add(n.id);COLL.add(n.id)}const all=flat(n);if(ONLY&&!all.some(i=>i.dl>0))return;const s=grpSummary(all);const col=COLL.has(n.id);
   h+=row('g'+Math.min(dep,3),nameCell(n.l,col),dlBadge(s.mx),all.length?sumInner(s):'',`${n.l}\nРабот: ${all.length}\nПлан: ${fmt(s.a)} – ${fmt(s.b)}\nПрогноз: ${fmt(s.fa)} – ${fmt(s.fb)}${n.stg?'\n'+STGI[n.stg]:''}`,n.id);if(col)return;
   (n.ch||[]).forEach(c=>walk(c,dep+1));for(const it of n.items||[]){if(ONLY&&!(it.dl>0))continue;h+=itemRow(it,dep+1)}};
  tree.forEach(n=>walk(n,1));
