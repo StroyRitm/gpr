@@ -137,6 +137,10 @@ table.t{border-collapse:collapse;width:100%;font-size:13px}
 .ri.hl>summary{background:color-mix(in srgb,var(--warn) 25%,transparent)}
 .sv{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none} .sv.c{background:var(--crit)} .sv.w{background:var(--warn)} .sv.l{background:var(--muted)}
 .code.ref{cursor:pointer}
+.dc{flex:0 0 62px;margin-left:4px;text-align:right;font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:400;font-style:normal}
+.dc.sh{color:var(--crit);font-weight:600} .dc.hd{color:var(--muted);font-size:11px}
+.row.blk .dc{color:#fff}
+.zt{position:absolute;top:2px;width:0;height:20px;border-left:2px dotted var(--ink);opacity:.7}
 </style>
 </head>
 <body>
@@ -257,16 +261,25 @@ function compute(){const R=[],fx={};
    const lk=r=='gp'?null:latestKey(c,l.g,ref);
    const o={c,l,r,T,ds,de,g,gmin,gmax,dl,dlMin,dlMax,latest:lk?iso(lk):null,fs:T?(r=='s'&&dl?g:ds):null,fe:T?iso(add(pd(de),dl)):null,fl:T?T.fl:l.fl};
    R.push(o);if(T&&r!='gp'){const cur=fx[l.k];if(!cur||o.dl>cur.dl)fx[l.k]=o}}}
+ // handover: each zone's «Сдача зоны» starts only after every work section of that floor is finished
+ ZONE={};[1,2].forEach(f=>{const ends={};for(const k in D.tasks){const T=D.tasks[k];if(T.fl!=f)continue;const d=DISC[T.c];if(d=='Сдача зоны')continue;const o=fx[k];const e=o&&o.dl?o.fe:TP(k).de;if(!ends[d]||e>ends[d])ends[d]=e}
+  for(const o of R)if(!o.T&&o.fl==f&&o.l.disc&&o.l.disc!='Сдача зоны'&&o.c.pkg.indexOf('САВО')<0&&o.c.pkg.indexOf('Мебель')<0){const e=o.dl?o.g:o.ds;const d=o.l.disc;if(!ends[d]||e>ends[d])ends[d]=e}
+  let E=null,ED=null;for(const d in ends)if(!E||ends[d]>E){E=ends[d];ED=d}ZONE[f]={ends,E,ED};
+  const need=iso(nextW(add(pd(E),1)));
+  for(const k in D.tasks){const T=D.tasks[k];if(T.fl!=f||DISC[T.c]!='Сдача зоны')continue;const tp=TP(k);const dl=Math.max(0,diff(need,tp.ds));const cur=fx[k];
+   if(dl>0&&(!cur||dl>cur.dl)){fx[k]={c:ZC,l:{k,g:'zone',r:'s',note:'Сдача зоны — после завершения всех разделов работ этажа'},r:'s',T,ds:tp.ds,de:tp.de,g:need,gmin:need,gmax:need,dl,dlMin:dl,dlMax:dl,latest:null,fs:need,fe:iso(add(pd(tp.de),dl)),fl:f,zone:f}}
+   else if(!cur)fx[k]={c:ZC,l:{k,g:'zone',r:'s',note:'Сдача зоны — после завершения всех разделов работ этажа'},r:'s',T,ds:tp.ds,de:tp.de,g:need,gmin:need,gmax:need,dl:0,dlMin:0,dlMax:0,latest:null,fs:tp.ds,fe:tp.de,fl:f,zone:f}}});
  return{R,fx}}
+let ZONE={};const ZC={code:'СЗ',pkg:'Сдача зоны',sec:'завершение всех разделов работ',who:'Неолит',keyL:'',_mx:0,zone:true};
 // ---------- gantt helpers ----------
-const PX=5,NAMEW=440;let X0,X1,NDAYS;
+const PX=5,NAMEW=560;let X0,X1,NDAYS;
 function setRange(R){let mn=pd('2026-10-26'),mx=pd(P.DL||'2027-05-30');
  for(const c of D.chains)for(const sc of['min','max'])for(const t in c._r[sc].E){const e=c._r[sc].E[t];if(e>mx)mx=e;if(e<mn)mn=e}
  for(const o of R){if(o.fe&&pd(o.fe)>mx)mx=pd(o.fe)}
  for(const k in D.tasks){const t=TP(k);if(pd(t.ds)<mn)mn=pd(t.ds)}
  X0=add(mn,-3);X1=add(mx,12);NDAYS=Math.round((X1-X0)/864e5)}
 const xp=s=>Math.round((pd(s)-X0)/864e5)*PX;
-function head(){const w=NDAYS*PX;let h=`<div class="ghead"><div class="gname" style="width:${NAMEW}px">Пакет / цепочка / работа</div><div class="tl" style="width:${w}px;height:36px">`;
+function head(){const w=NDAYS*PX;let h=`<div class="ghead"><div class="gname" style="width:${NAMEW}px"><span style="flex:1">Пакет / цепочка / работа</span><span class="dc hd">Начало</span><span class="dc hd">Окончание</span></div><div class="tl" style="width:${w}px;height:36px">`;
  let d=new Date(X0);const MN=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
  while(d<X1){const m1=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1));const a=xp(iso(d)),b=xp(iso(m1<X1?m1:X1));h+=`<div class="mon" style="left:${a}px;width:${b-a}px">${MN[d.getUTCMonth()]} ${d.getUTCFullYear()}</div>`;d=m1}
  d=new Date(X0);while(d.getUTCDay()!=1)d=add(d,1);while(d<X1){h+=`<div class="wk" style="left:${xp(iso(d))}px">${fmts(iso(d))}</div>`;d=add(d,7)}
@@ -274,12 +287,15 @@ function head(){const w=NDAYS*PX;let h=`<div class="ghead"><div class="gname" st
 function bg(){let h='';let d=new Date(X0);while(d<X1){if(HOL.has(iso(d)))h+=`<div class="hol" style="left:${xp(iso(d))}px;width:${PX}px"></div>`;d=add(d,1)}
  return h+`<div class="today" style="left:${xp(TODAY())}px" title="Сегодня"></div><div class="dl" style="left:${xp(P.DL)}px"></div>`}
 const ta=t=>` data-tip="${esc(t)}"`;
-function row(cls,name,badge,inner,tip,gid){return `<div class="row ${cls}"${gid?` data-g="${gid}"`:''}><div class="gname" style="width:${NAMEW}px"${tip?ta(tip):''}>${name}${badge||''}</div><div class="tl" style="width:${NDAYS*PX}px">${inner}</div></div>`}
+function dts(ps,pe,fs,fe){if(!ps&&!pe)return '<span class="dc"></span><span class="dc"></span>';const s=fs||ps,e=fe||pe;const ds=s!=ps,de=e!=pe;const f=x=>{if(!x)return'—';const[y,m,d]=x.split('-');return d+'.'+m+'.'+y.slice(2)};
+ return `<span class="dc${ds?' sh':''}" title="${ds?'План: '+fmt(ps)+' → прогноз '+fmt(s):'Начало: '+fmt(s)}">${f(s)}</span><span class="dc${de?' sh':''}" title="${de?'План: '+fmt(pe)+' → прогноз '+fmt(e):'Окончание: '+fmt(e)}">${f(e)}</span>`}
+function row(cls,name,badge,inner,tip,gid,dt){return `<div class="row ${cls}"${gid?` data-g="${gid}"`:''}><div class="gname" style="width:${NAMEW}px"${tip?ta(tip):''}>${name}${badge||''}${dt===undefined?'':dt}</div><div class="tl" style="width:${NDAYS*PX}px">${inner}</div></div>`}
 function bar(cls,a,b,tip,style){const l=xp(a),w=Math.max(3,xp(b)-l+PX);return `<div class="bar ${cls}" style="left:${l}px;width:${w}px;${style||''}"${tip?ta(tip):''}></div>`}
 const sev=d=>d>=30?'':d>0?'w':'l';
-const codeChip=c=>`<a class="code ${sev(c._mx)}" data-code="${c.code}" title="Риск ${c.code}">${c.code}</a>`;
+const codeChip=c=>c.zone?'<span class="code l" title="Связь: сдача зоны после завершения всех разделов">СЗ</span>':`<a class="code ${sev(c._mx)}" data-code="${c.code}" title="Риск ${c.code}">${c.code}</a>`;
 function dlBadge(dl){return dl>0?`<span class="badge ${dl>=14?'b-crit':'b-warn'}">+${dl} дн</span>`:'<span class="badge b-ok">в срок</span>'}
 function nameCell(txt,tog){return `${tog!=null?`<span class="tg">${tog?'▸':'▾'}</span>`:''}<span class="nm">${txt}</span>`}
+function chDts(c){const r=c._r[SC];let a=null,b=null;for(const t in r.E){const s=iso(r.S[t]),e=iso(r.E[t]);a=!a||s<a?s:a;b=!b||e>b?e:b}return dts(a,b)}
 function chainInner(c){const r=c._r[SC];let h='';
  for(const st of c.steps){
   if(st.t=='nom'){h+=`<div class="dia ${r.F.nom?'':'est'}" style="left:${xp(iso(r.E.nom))+PX/2}px"${ta(st.l+': '+fmt(iso(r.E.nom))+(r.F.nom?'':' (дата принята)'))}></div>`;continue}
@@ -293,9 +309,10 @@ function taskInner(o,k){let h='';const T=o?o.T:D.tasks[k];const tp=T?TP(T.k):nul
   if(o&&o.dl>0){if(o.r=='s')h+=bar('gap',tp.ds,iso(add(pd(o.g),-1)),`Простой ${o.dl} дн до готовности ${fmt(o.g)}`);
    h+=bar('fc',o.fs,o.fe,`Прогноз с учётом факта: ${fmt(o.fs)} – ${fmt(o.fe)} (+${o.dl} дн)`)}}
  else{h+=`<div class="need" style="left:${xp(o.ds)}px"${ta('Требуемый срок: '+fmt(o.ds))}></div>`;if(o.dl>0)h+=bar('gap',o.ds,iso(add(pd(o.g),-1)),`Не успевает на ${o.dl} дн: готовность ${fmt(o.g)}`)}
+ if(o&&o.zone){const z=ZONE[o.zone];for(const d in z.ends)h+=`<div class="zt" style="left:${xp(z.ends[d])+PX}px"${ta('Окончание раздела «'+d+'»: '+fmt(z.ends[d]))}></div>`}
  if(o&&o.r!='gp')h+=`<div class="gate ${o.dl>0?'':'ok'}" style="left:${xp(o.g)}px"${ta('Готовность по цепочке '+o.c.code+': '+fmt(o.g))}></div>`;
  return h}
-function linkTip(o){const T=o.T;let t=T?`${T.fl} этаж · ${T.g}\n${T.n} ${T.l}\nПлан: ${fmt(o.ds)} – ${fmt(o.de)}`:`${o.l.m}\nТребуемый срок: ${fmt(o.ds)}`;
+function linkTip(o){if(o.zone){const z=ZONE[o.zone];return `${o.T.fl} этаж · Сдача зоны\n${o.T.n} ${o.T.l}\nПлан: ${fmt(o.ds)} – ${fmt(o.de)}\nСвязь «окончание – начало» со всеми разделами работ этажа:\n`+Object.keys(z.ends).sort((a,b)=>z.ends[a]<z.ends[b]?-1:1).map(d=>`  ${d}: ${fmt(z.ends[d])}`).join('\n')+`\nСдача может начаться: ${fmt(o.g)}${o.dl?` (сдвиг +${o.dl} дн, определяет «${z.ED}»)`:''}\nПрогноз: ${fmt(o.fs)} – ${fmt(o.fe)}`}const T=o.T;let t=T?`${T.fl} этаж · ${T.g}\n${T.n} ${T.l}\nПлан: ${fmt(o.ds)} – ${fmt(o.de)}`:`${o.l.m}\nТребуемый срок: ${fmt(o.ds)}`;
  t+=`\nЗависит от ${o.c.code} · ${o.c.pkg} · ${o.c.sec} (${o.c.who})\nГотовность: ${fmt(o.g)}`;if(o.gmin!=o.gmax)t+=` (мин. ${fmt(o.gmin)}, макс. ${fmt(o.gmax)})`;
  if(o.r=='gp')t+='\nВедётся по гарантийному письму до подписания договора';else t+=`\nСдвиг: ${o.dl} дн${o.fe?' · прогноз окончания '+fmt(o.fe):''}`;
  if(o.latest)t+=`\n${o.c.keyL} не позднее ${fmt(o.latest)}`;if(o.l.note)t+='\n'+o.l.note;return t}
@@ -324,14 +341,14 @@ function drawMain(C){const {R,fx}=C;D.chains.forEach(c=>{c._links=R.filter(o=>o.
   const gid='A:main',col=COLL.has(gid),s0=MC(0),sh=Math.max(0,diff(s0.fb,s0.b));
   const mcBadge=s=>{const d=Math.max(0,diff(s.fb,s.b));return d?`<span class="badge ${d>=14?'b-crit':'b-warn'}">окончание +${d} дн</span>`:'<span class="badge b-ok">в базовом сроке</span>'};
   const mcInner=s=>bar('sumplan',s.a,s.b,`Базовый срок по ГПР Неолит (без зависимостей): ${fmt(s.a)} – ${fmt(s.b)}`,'background:var(--org);opacity:.8;height:10px;top:7px')+(s.fb>s.b?bar('fc',s.a,s.fb,`Прогноз с учётом зависимостей от пакетов: до ${fmt(s.fb)}`,'top:4px;height:16px'):'')+`<div class="lbl" style="left:${xp(s.fb>s.b?s.fb:s.b)+PX+4}px">${fmts(s.fb>s.b?s.fb:s.b)}</div>`;
-  if(!ONLY||sh>0){h+=row('g1',nameCell('Основной договор Неолит · отделка зон «Клюшка» и «Актовый зал» (721,2 млн ₽)',col),mcBadge(s0),mcInner(s0),`Основной договор Неолит – МЛ Инвест\nБазовые сроки по ГПР Неолит (без зависимостей): ${fmt(s0.a)} – ${fmt(s0.b)}\nПрогноз с учётом зависимостей от пакетов: до ${fmt(s0.fb)}\nСрок завершения работ: ${fmt(P.DL)}`,gid);
-   if(!col)[1,2].forEach(f=>{const s=MC(f);h+=row('ch',nameCell(FLN(f)+' — базовый срок / прогноз'),mcBadge(s),mcInner(s),`${FLN(f)}\nБазовый срок: ${fmt(s.a)} – ${fmt(s.b)}\nПрогноз с зависимостями: ${fmt(s.fa)} – ${fmt(s.fb)}\nСрок завершения работ: ${fmt(P.DL)}`)})}}
+  if(!ONLY||sh>0){h+=row('g1',nameCell('Основной договор Неолит · отделка зон «Клюшка» и «Актовый зал» (721,2 млн ₽)',col),mcBadge(s0),mcInner(s0),`Основной договор Неолит – МЛ Инвест\nБазовые сроки по ГПР Неолит (без зависимостей): ${fmt(s0.a)} – ${fmt(s0.b)}\nПрогноз с учётом зависимостей от пакетов: до ${fmt(s0.fb)}\nСрок завершения работ: ${fmt(P.DL)}`,gid,dts(s0.a,s0.b,s0.fa,s0.fb));
+   if(!col)[1,2].forEach(f=>{const s=MC(f);h+=row('ch',nameCell(FLN(f)+' — базовый срок / прогноз'),mcBadge(s),mcInner(s),`${FLN(f)}\nБазовый срок: ${fmt(s.a)} – ${fmt(s.b)}\nПрогноз с зависимостями: ${fmt(s.fa)} – ${fmt(s.fb)}\nСрок завершения работ: ${fmt(P.DL)}`,'',dts(s.a,s.b,s.fa,s.fb))})}}
  for(const pk of pkgs){const cs=D.chains.filter(c=>c.pkg==pk&&(!ONLY||c._mx>0));if(!cs.length)continue;const gid='A:'+pk,col=COLL.has(gid);
   let a=null,b=null;cs.forEach(c=>{const r=c._r[SC];for(const t in r.E){const s=iso(r.S[t]),e=iso(r.E[t]);a=!a||s<a?s:a;b=!b||e>b?e:b}});
   const mx=Math.max(...cs.map(c=>c._mx));
-  h+=row('g1',nameCell(pk,col),dlBadge(mx),bar('sumplan',a,b,`Административные шаги: ${fmt(a)} – ${fmt(b)}`,'background:var(--sign)'),'',gid);
+  h+=row('g1',nameCell(pk,col),dlBadge(mx),bar('sumplan',a,b,`Административные шаги: ${fmt(a)} – ${fmt(b)}`,'background:var(--sign)'),'',gid,dts(a,b));
   if(col)continue;
-  for(const c of cs){h+=row('ch',nameCell(`${c.id} · ${c.sec} — ${c.who}`),`<span class="stt s${c._st}">${STN[c._st]}</span>${codeChip(c)}`,chainInner(c),`${c.code} · ${c.pkg}\n${c.id} ${c.sec}\nПодрядчик: ${c.who}\nСтатус: ${STN[c._st]}\n${c.status}`)}}
+  for(const c of cs){h+=row('ch',nameCell(`${c.id} · ${c.sec} — ${c.who}`),`<span class="stt s${c._st}">${STN[c._st]}</span>${codeChip(c)}`,chainInner(c),`${c.code} · ${c.pkg}\n${c.id} ${c.sec}\nПодрядчик: ${c.who}\nСтатус: ${STN[c._st]}\n${c.status}`,'',chDts(c))}}
  // GPR block
  h+=row('blk',nameCell('ГПР СМР НЕОЛИТ · '+GRPN[GRP]),'','');
  const items=[];for(const k of D.order){const T=D.tasks[k],tp=TP(k),o=fx[k];const gp=o?null:R.find(x=>x.l.k==k&&x.r=='gp');items.push({kind:'t',k,T,fl:T.fl,ds:tp.ds,de:tp.de,o,gp,fs:o&&o.dl?o.fs:null,fe:o&&o.dl?o.fe:null,dl:o?o.dl:0,disc:DISC[T.c],sys:DISC[T.c]=='Слаботочные системы'?SYS(T):null,st:T.st,pkg:o?o.c.pkg:null})}
@@ -349,15 +366,15 @@ function drawMain(C){const {R,fx}=C;D.chains.forEach(c=>{c._links=R.filter(o=>o.
  else{for(let s=1;s<=10;s++){const si=items.filter(i=>i.st==s);tree.push({id:'T:'+s,l:'Этап '+s+'. '+STG[s]+(si.length?'':' — в ГПР Неолит строк нет'),items:srt(si),stg:s})}}
  const flat=n=>(n.items||[]).concat((n.ch||[]).flatMap(flat));
  const itemRow=(it,dep)=>{const cls=(it.kind=='m'?'miss':'tk')+' d'+dep;const sc=`<span class="stg" title="${esc('Этап '+it.st+'. '+STG[it.st])}">${it.st}</span>`;
-  if(it.kind=='m'){const o=it.m;return row(cls,sc+nameCell(o.l.m),dlBadge(o.dl)+codeChip(o.c),taskInner(o),linkTip(o)+'\nТехнологический этап: '+it.st+'. '+STG[it.st])}
+  if(it.kind=='m'){const o=it.m;return row(cls,sc+nameCell(o.l.m),dlBadge(o.dl)+codeChip(o.c),taskInner(o),linkTip(o)+'\nТехнологический этап: '+it.st+'. '+STG[it.st],'',dts(o.ds,null,o.dl?o.g:null,null))}
   const T=it.T,o=it.o;let b='',tip=`${T.fl} этаж · ${T.g}\n${T.n} ${T.l}\nПлан: ${fmt(it.ds)} – ${fmt(it.de)}`;
   if(o){b=dlBadge(o.dl)+codeChip(o.c);tip=linkTip(o);const others=R.filter(x=>x.l.k==T.k&&x!==o&&x.r!='gp');if(others.length)tip+='\nТакже зависит от: '+others.map(x=>x.c.code+' '+x.c.sec+' ('+fmts(x.g)+')').join('; ')}
   else if(it.gp){b='<span class="badge b-gp">до договора</span>'+codeChip(it.gp.c);tip+='\nВедётся по гарантийному письму до подписания договора с '+it.gp.c.who}
   const sv=SPV[T.k];if(sv){b+=`<span class="badge b-gp" title="СП 71.13330 п. 7.1.5">СП 71</span>`;tip+=`\nСП 71 п. 7.1.5: начинается ${fmt(sv.s)}, а скрытые инженерные сети ${T.fl} этажа заканчиваются ${fmt(sv.e)} (на ${sv.d} дн позже)`}
   if(TP(T.k).cor)tip+='\nДаты скорректированы на странице ввода';tip+='\nТехнологический этап: '+it.st+'. '+STG[it.st];
-  return row(cls,sc+nameCell(`${T.fl} эт. · ${T.n} ${T.l}`),b,taskInner(o,T.k),tip)};
+  return row(cls,sc+nameCell(`${T.fl} эт. · ${T.n} ${T.l}`),b,taskInner(o,T.k),tip,'',dts(it.ds,it.de,it.fs,it.fe))};
  const walk=(n,dep)=>{if(n.dc&&!SEEN.has(n.id)){SEEN.add(n.id);COLL.add(n.id)}const all=flat(n);if(ONLY&&!all.some(i=>i.dl>0))return;const s=grpSummary(all);const col=COLL.has(n.id);
-  h+=row('g'+Math.min(dep,3),nameCell(n.l,col),dlBadge(s.mx),all.length?sumInner(s):'',`${n.l}\nРабот: ${all.length}\nПлан: ${fmt(s.a)} – ${fmt(s.b)}\nПрогноз: ${fmt(s.fa)} – ${fmt(s.fb)}${n.stg?'\n'+STGI[n.stg]:''}`,n.id);if(col)return;
+  h+=row('g'+Math.min(dep,3),nameCell(n.l,col),dlBadge(s.mx),all.length?sumInner(s):'',`${n.l}\nРабот: ${all.length}\nПлан: ${fmt(s.a)} – ${fmt(s.b)}\nПрогноз: ${fmt(s.fa)} – ${fmt(s.fb)}${n.stg?'\n'+STGI[n.stg]:''}`,n.id,dts(s.a,s.b,s.fa,s.fb));if(col)return;
   (n.ch||[]).forEach(c=>walk(c,dep+1));for(const it of n.items||[]){if(ONLY&&!(it.dl>0))continue;h+=itemRow(it,dep+1)}};
  tree.forEach(n=>walk(n,1));
  document.getElementById('gMain').innerHTML=h+'</div>'}
